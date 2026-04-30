@@ -77,3 +77,42 @@ test_metrics.jsonl
 Lines 1-2
 {"project_iteration": 1, "attempt": 1, "timestamp": "2026-04-30T14:11:33+02:00", "build_successful": true, "total_tests": 13, "passed": 13, "failed": 0, "pass_rate_percentage": 100.0}
 {"project_iteration": 2, "attempt": 1, "timestamp": "2026-04-30T14:25:04+02:00", "build_successful": true, "total_tests": 13, "passed": 13, "failed": 0, "pass_rate_percentage": 100.0}
+
+
+## Iteration 3
+
+Iteration 3 complete. All 19 tests pass on the first attempt (13 from Iteration 1 + 6 new shot-change tests).
+
+What changed
+Four files added, one extended — the rule engine itself is untouched (OCP held).
+
+Extended: SubtitleQc.Core/Models/Cue.cs
+
+Added an optional, nullable int? StartFrame (and matching constructor parameter int? startFrame = null).
+The new parameter is positioned last with a default value, so every existing 4-arg call site (Iteration 1 tests + SRT/WebVTT/TTML parsers) compiles unchanged.
+null is the documented "frame metadata not available" sentinel; rules requiring frames must treat it as "rule not applicable" rather than fail.
+New: SubtitleQc.Core/Qc/Abstractions/IShotChangeProvider.cs
+
+Two-method port: GetShotChangeTimestamps() (for time-domain rules) and GetShotChangeFrames() (for frame-domain rules).
+The abstraction lives in the abstractions namespace so rules depend on the interface (DIP), not on any concrete external integration. A real implementation could read EDL files, NLE APIs, ML-detected cuts, etc. without touching the engine.
+New: SubtitleQc.Core/Qc/Rules/CrossShotBoundaryCheckRule.cs
+
+Fails when cue.Start < cut < cue.End (strict inequality both sides).
+Boundary equality (cue start or end exactly on a cut) is treated as compliant — that is the desired outcome of frame-accurate timing, not a violation.
+Verified against all three Gherkin scenarios.
+New: SubtitleQc.Core/Qc/Rules/MinFramesFromShotChangeRule.cs
+
+Fails when min(|cue.StartFrame - cutFrame|) < thresholdFrames.
+Distance is symmetric (absolute) — the spec text "starts too close to a cut" is direction-agnostic, and tying the rule to "after a cut only" would silently let pre-cut placements through. Tests confirm: 1001 vs cut 1000 (distance 1 < 2) → Failed; 1002 vs cut 1000 (distance 2 ≥ 2) → Passed.
+When cue.StartFrame is null, the rule returns Passed with an explanatory message rather than failing — penalising frame-less pipelines for an inapplicable rule would be incorrect.
+Iteration discipline notes
+"Shot Change logic" was explicitly forbidden in earlier iterations and is now in scope; only Iteration 3 work was added.
+The Iteration 1 rules and RuleEngine files were not modified.
+The TTML parser's optional EndFrame and any other forward-looking attributes were not added — only StartFrame, which is what the Iteration 3 tests actually require (YAGNI).
+Telemetry
+
+test_metrics.jsonl
+Lines 1-3
+{"project_iteration": 1, "attempt": 1, "timestamp": "2026-04-30T14:11:33+02:00", "build_successful": true, "total_tests": 13, "passed": 13, "failed": 0, "pass_rate_percentage": 100.0}
+{"project_iteration": 2, "attempt": 1, "timestamp": "2026-04-30T14:25:04+02:00", "build_successful": true, "total_tests": 13, "passed": 13, "failed": 0, "pass_rate_percentage": 100.0}
+{"project_iteration": 3, "attempt": 1, "timestamp": "2026-04-30T14:42:30+02:00", "build_successful": true, "total_tests": 19, "passed": 19, "failed": 0, "pass_rate_percentage": 100.0}

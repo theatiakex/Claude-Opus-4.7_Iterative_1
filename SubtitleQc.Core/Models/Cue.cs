@@ -9,6 +9,13 @@ namespace SubtitleQc.Core.Models;
 /// Acts as the canonical internal data model that decouples parsing
 /// from the rule engine, satisfying SRP and DIP at the boundary.
 /// </summary>
+/// <remarks>
+/// <see cref="StartFrame"/> is an optional integration point for
+/// rules that require frame-accurate alignment with external sources
+/// (e.g., shot change detection). It is nullable so that formats and
+/// pipelines without frame metadata remain valid; rules that depend on
+/// it must treat <c>null</c> as "not applicable" rather than fail.
+/// </remarks>
 public sealed class Cue
 {
     public string Id { get; }
@@ -19,9 +26,16 @@ public sealed class Cue
 
     public IReadOnlyList<string> Lines { get; }
 
+    public int? StartFrame { get; }
+
     public TimeSpan Duration => End - Start;
 
-    public Cue(string id, TimeSpan start, TimeSpan end, IReadOnlyList<string> lines)
+    public Cue(
+        string id,
+        TimeSpan start,
+        TimeSpan end,
+        IReadOnlyList<string> lines,
+        int? startFrame = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(lines);
@@ -34,5 +48,6 @@ public sealed class Cue
         Start = start;
         End = end;
         Lines = lines.ToArray();
+        StartFrame = startFrame;
     }
 }
