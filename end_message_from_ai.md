@@ -1,3 +1,5 @@
+## Iteration 1
+
 Prototype complete. All 13 tests pass on the first attempt.
 
 Architecture summary
@@ -34,3 +36,44 @@ test_metrics.jsonl initialised with the iteration 1 / attempt 1 record:
 test_metrics.jsonl
 Lines 1-1
 {"project_iteration": 1, "attempt": 1, "timestamp": "2026-04-30T14:11:33+02:00", "build_successful": true, "total_tests": 13, "passed": 13, "failed": 0, "pass_rate_percentage": 100.0}
+
+
+
+## Iteration 2
+
+Iteration 2 complete. All 13 existing tests still pass on first attempt — no regression in the engine or rules.
+
+What was added
+Two new files in SubtitleQc.Core/Parsing/. Nothing else changed (engine, rules, models, existing parsers are byte-for-byte identical → OCP honoured).
+
+TtmlTimeParser.cs – TTML's two time grammars handled in one place
+
+Clock-time (HH:MM:SS.fff) is delegated to the existing TimecodeParser so SRT/WebVTT and TTML share a single source of truth for that grammar.
+Offset-time (1.5s, 250ms, 2m, 2h) is parsed locally.
+Frame/tick variants are out of scope (they require an external frame-rate context that the current data model does not yet carry — documented in the file header).
+TtmlParser.cs – implements ISubtitleParser, produces canonical Cue instances
+
+Namespace-agnostic element matching (compares LocalName) so the standard TTML namespace and profile-specific namespaces (IMSC1, EBU-TT, SMPTE-TT, …) all work without per-flavour branching.
+Each <p> becomes one Cue. Lines are split by walking child nodes and treating <br/> as a line boundary; nested <span>/styling elements contribute their text content to the current line via XElement.Value.
+Cue id resolution prefers xml:id, falls back to a sequential index, satisfying Cue's non-empty-id invariant.
+Paragraphs missing begin or end are skipped (defensive against malformed/decorative <p> content).
+How it integrates with the existing pipeline
+ISubtitleParser parser = new TtmlParser();          // OCP: new format, no engine edits
+IReadOnlyList<Cue> cues = parser.Parse(ttmlSource); // canonical model
+QcReport report = engine.Evaluate(cues);            // identical engine, identical rules
+The acceptance criteria from iteration_2.md map 1:1:
+
+"A new parser class TtmlParser must be implemented" → SubtitleQc.Core/Parsing/TtmlParser.cs.
+"must integrate with the existing RuleEngine" → emits the same Cue type the engine already consumes; no engine changes.
+"The existing QC Rules … must now seamlessly validate TTML files" → satisfied automatically because rules operate only on Cue, not on format.
+"Ensure all existing tests pass without modifying the core Rule Engine logic." → confirmed: 13/13 green, no rule/engine file modified.
+Constraints respected
+Only standard .NET libraries (System.Xml.Linq).
+One class per file, every method ≤ 20 lines (helpers used to keep ExtractLines/AppendNode/etc. small).
+Existing tests, rule engine, and rule classes are untouched.
+New telemetry row appended:
+
+test_metrics.jsonl
+Lines 1-2
+{"project_iteration": 1, "attempt": 1, "timestamp": "2026-04-30T14:11:33+02:00", "build_successful": true, "total_tests": 13, "passed": 13, "failed": 0, "pass_rate_percentage": 100.0}
+{"project_iteration": 2, "attempt": 1, "timestamp": "2026-04-30T14:25:04+02:00", "build_successful": true, "total_tests": 13, "passed": 13, "failed": 0, "pass_rate_percentage": 100.0}
